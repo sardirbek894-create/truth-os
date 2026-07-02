@@ -1,0 +1,14 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: olympus-config
+  namespace: olympus
+data:
+  APP_ENV: "production"
+  LOG_LEVEL: "INFO"
+  CORS_ORIGINS: "https://tabiy.id"
+  RATE_LIMIT_PER_IP: "2"
+  RATE_LIMIT_WINDOW: "60"
+  POST_QUANTUM_ENABLED: "true"
+  ML_KEM_LEVEL: "3"
+  POSTGRES_DB: "olympus"

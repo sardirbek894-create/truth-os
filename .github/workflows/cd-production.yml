@@ -1,0 +1,40 @@
+name: CD Production
+
+on:
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up kubectl
+        uses: azure/setup-kubectl@v3
+        with:
+          version: 'v1.28'
+      - name: Configure kubeconfig
+        run: |
+          mkdir -p $HOME/.kube
+          echo "${{ secrets.KUBE_CONFIG }}" | base64 -d > $HOME/.kube/config
+      - name: Build and push images
+        run: |
+          docker build -t ghcr.io/${{ github.repository }}/backend:${{ github.sha }} -f Dockerfile.backend ./backend
+          docker push ghcr.io/${{ github.repository }}/backend:${{ github.sha }}
+          docker build -t ghcr.io/${{ github.repository }}/frontend:${{ github.sha }} -f Dockerfile.frontend ./frontend
+          docker push ghcr.io/${{ github.repository }}/frontend:${{ github.sha }}
+      - name: Blue-Green deployment
+        run: |
+          # Switch blue to green
+          kubectl apply -f infrastructure/kubernetes/backend-deployment.yaml
+          kubectl set image deployment/backend backend=ghcr.io/${{ github.repository }}/backend:${{ github.sha }} -n olympus
+          kubectl rollout status deployment/backend -n olympus --timeout=300s
+      - name: Canary release
+        run: |
+          # Use a canary deployment script
+          ./scripts/deploy_canary.sh
+        env:
+          KUBECONFIG: ${{ github.workspace }}/.kube/config
+          IMAGE_TAG: ${{ github.sha }}
+      - name: Database migrations
+        run: |
+          kubectl exec -it deployment/backend -n olympus -- alembic upgrade head

@@ -1,0 +1,59 @@
+{
+  "dashboard": {
+    "title": "Olympus Engine Overview",
+    "panels": [
+      {
+        "id": 1,
+        "title": "Request Rate",
+        "type": "graph",
+        "targets": [
+          { "expr": "rate(http_requests_total[1m])", "legendFormat": "QPS" }
+        ]
+      },
+      {
+        "id": 2,
+        "title": "Latency (p50, p90, p99)",
+        "type": "graph",
+        "targets": [
+          {
+            "expr": "histogram_quantile(0.50, rate(http_request_duration_seconds_bucket[1m]))",
+            "legendFormat": "p50"
+          },
+          {
+            "expr": "histogram_quantile(0.90, rate(http_request_duration_seconds_bucket[1m]))",
+            "legendFormat": "p90"
+          },
+          {
+            "expr": "histogram_quantile(0.99, rate(http_request_duration_seconds_bucket[1m]))",
+            "legendFormat": "p99"
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "title": "Error Rate",
+        "type": "graph",
+        "targets": [
+          { "expr": "rate(http_requests_total{status=~\"5..\"}[5m]) / rate(http_requests_total[5m])", "legendFormat": "5xx" }
+        ]
+      },
+      {
+        "id": 4,
+        "title": "SANITY_FAIL Count",
+        "type": "stat",
+        "targets": [
+          { "expr": "increase(sanity_fail_total[1h])" }
+        ]
+      },
+      {
+        "id": 5,
+        "title": "Jitter Mismatch Ratio",
+        "type": "graph",
+        "targets": [
+          { "expr": "rate(jitter_mismatch_total[5m]) / rate(jitter_attempts_total[5m])" }
+        ]
+      }
+    ],
+    "schemaVersion": 16
+  }
+}

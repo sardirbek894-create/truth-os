@@ -1,0 +1,135 @@
+version: '3.9'
+
+services:
+  backend:
+    image: ghcr.io/tabiyid/backend:v9.0
+    deploy:
+      replicas: 4
+      resources:
+        limits:
+          cpus: '2'
+          memory: 4G
+        reservations:
+          cpus: '1'
+          memory: 2G
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    environment:
+      - APP_ENV=production
+      - DATABASE_URL=postgresql+asyncpg://olympus:${POSTGRES_PASSWORD}@postgres:5432/olympus
+      - DATABASE_URL_SYNC=postgresql://olympus:${POSTGRES_PASSWORD}@postgres:5432/olympus
+      - REDIS_URL=redis://redis:6379/0
+      - JWT_SECRET=${JWT_SECRET}
+      - API_KEY_SALT=${API_KEY_SALT}
+      - AUDIT_KEY=${AUDIT_KEY}
+      - POST_QUANTUM_ENABLED=true
+      - ML_KEM_LEVEL=3
+      - CORS_ORIGINS=https://tabiy.id
+      - RATE_LIMIT_PER_IP=2
+      - RATE_LIMIT_WINDOW=60
+      - LOG_LEVEL=INFO
+      - CLOUDFLARE_API_TOKEN=${CLOUDFLARE_API_TOKEN}
+      - CLOUDFLARE_ZONE_ID=${CLOUDFLARE_ZONE_ID}
+      - AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID}
+      - AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY}
+      - S3_BUCKET=tabiy-backups
+      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN}
+      - ALERT_CHAT_ID=${ALERT_CHAT_ID}
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    depends_on:
+      - postgres
+      - redis
+    networks:
+      - internal
+      - external
+
+  frontend:
+    image: ghcr.io/tabiyid/frontend:v9.0
+    deploy:
+      replicas: 2
+    ports:
+      - "80:80"
+    networks:
+      - external
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: olympus
+      POSTGRES_USER: olympus
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - pgdata-prod:/var/lib/postgresql/data
+    networks:
+      - internal
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U olympus"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  pgbouncer:
+    image: edoburu/pgbouncer:latest
+    environment:
+      DB_HOST: postgres
+      DB_USER: olympus
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      DB_NAME: olympus
+      POOL_MODE: transaction
+      MAX_CLIENT_CONN: 2000
+      DEFAULT_POOL_SIZE: 25
+    depends_on:
+      - postgres
+    networks:
+      - internal
+    ports:
+      - "6432:6432"
+
+  redis:
+    image: redis:7-alpine
+    volumes:
+      - redisdata:/data
+    networks:
+      - internal
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  prometheus:
+    image: prom/prometheus:v2.47.2
+    volumes:
+      - ./infrastructure/monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml
+      - ./infrastructure/monitoring/prometheus/alert.rules.yml:/etc/prometheus/alert.rules.yml
+    networks:
+      - internal
+    ports:
+      - "9090:9090"
+
+  grafana:
+    image: grafana/grafana:10.1.5
+    volumes:
+      - ./infrastructure/monitoring/grafana/dashboards:/etc/grafana/provisioning/dashboards
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD}
+    ports:
+      - "3000:3000"
+    networks:
+      - internal
+
+networks:
+  internal:
+    driver: overlay
+  external:
+    driver: overlay
+
+volumes:
+  pgdata-prod:
+  redisdata:
